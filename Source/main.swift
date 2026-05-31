@@ -28,6 +28,7 @@ class SettingsWindowController: NSWindowController, NSWindowDelegate {
         self.config = config
         let sw = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 350, height: 280), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         sw.titlebarAppearsTransparent = true; sw.titleVisibility = .hidden; sw.center(); sw.isReleasedWhenClosed = false
+        sw.animationBehavior = .alertPanel
         
         let effect = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 350, height: 280))
         effect.material = .popover; effect.state = .active
@@ -79,6 +80,7 @@ class SMSWindowController: NSWindowController, NSWindowDelegate {
 
         let sw = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 230), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         sw.titlebarAppearsTransparent = true; sw.titleVisibility = .hidden; sw.center(); sw.isReleasedWhenClosed = false
+        sw.animationBehavior = .alertPanel
         
         let effect = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 300, height: 230))
         effect.material = .popover; effect.state = .active
@@ -180,6 +182,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         mainWindow.isMovableByWindowBackground = true
         mainWindow.center()
         mainWindow.isReleasedWhenClosed = false
+        mainWindow.animationBehavior = .alertPanel
 
         let effectView = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: width, height: height))
         effectView.material = .popover
