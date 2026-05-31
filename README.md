@@ -12,6 +12,12 @@ The app is distributed as a portable `.app` bundle with OpenConnect and its requ
 
 Build the portable app locally with `./build.sh`, or download a packaged release from GitHub Releases.
 
+Because BooConnect is a hobby project and is not signed with a paid Apple Developer ID, macOS Gatekeeper may block the downloaded app. After moving it to `/Applications`, allow it with:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/BooConnect.app
+```
+
 On first run, open Preferences and set:
 
 ```text
