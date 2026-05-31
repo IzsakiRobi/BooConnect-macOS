@@ -9,7 +9,7 @@ let OPENCONNECT_BIN = "\(RESOURCES_PATH)/bin/openconnect"
 let LOG_FILE_PATH = "/tmp/vpn_debug.log"
 
 let ICON_DEFAULT_PATH = "\(RESOURCES_PATH)/Boo_White.pdf"
-let ICON_CONNECTED_PATH = "\(RESOURCES_PATH)/Boo_Black.pdf"
+let ICON_CONNECTED_PATH = "\(RESOURCES_PATH)/Boo_Connected.pdf"
 let ICON_APP_PATH = "\(RESOURCES_PATH)/AppIcon.icns"
 let DIALOG_ICON_APP_PATH = "\(RESOURCES_PATH)/Dialog.icns"
 let SOUND_PATH = "\(RESOURCES_PATH)/Alert.caf"
@@ -77,19 +77,21 @@ class SMSWindowController: NSWindowController, NSWindowDelegate {
     var input: NSTextField!; var code: String = ""
 
     init() {
+        let width: CGFloat = 260
+        let height: CGFloat = 230
 
-        let sw = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 230), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        let sw = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         sw.titlebarAppearsTransparent = true; sw.titleVisibility = .hidden; sw.center(); sw.isReleasedWhenClosed = false
         sw.animationBehavior = .alertPanel
         
-        let effect = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 300, height: 230))
+        let effect = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: width, height: height))
         effect.material = .popover; effect.state = .active
         sw.contentView = effect
         super.init(window: sw)
         sw.delegate = self
 
 
-        let icon = NSImageView(frame: NSRect(x: 118, y: 140, width: 64, height: 64))
+        let icon = NSImageView(frame: NSRect(x: (width - 64) / 2, y: 140, width: 64, height: 64))
         if #available(macOS 11.0, *) {
             let symbolConfig = NSImage.SymbolConfiguration(pointSize: 64, weight: .regular)
             if let keyImage = NSImage(systemSymbolName: "key.viewfinder", accessibilityDescription: "Authentication") {
@@ -104,22 +106,22 @@ class SMSWindowController: NSWindowController, NSWindowDelegate {
 
         let desc = NSTextField(labelWithString: "Enter Token Code:")
         desc.font = .systemFont(ofSize: 13); desc.alignment = .center
-        desc.frame = NSRect(x: 0, y: 105, width: 300, height: 20)
+        desc.frame = NSRect(x: 0, y: 105, width: width, height: 20)
         effect.addSubview(desc)
 
 
-        input = NSTextField(frame: NSRect(x: 50, y: 65, width: 200, height: 24))
+        input = NSTextField(frame: NSRect(x: 30, y: 65, width: 200, height: 24))
         if #available(macOS 11.0, *) { input.contentType = .oneTimeCode }
         input.alignment = .center
         effect.addSubview(input)
 
 
         let verifyBtn = NSButton(title: "Verify", target: self, action: #selector(verifyClicked))
-        verifyBtn.frame = NSRect(x: 155, y: 20, width: 95, height: 32); verifyBtn.keyEquivalent = "\r"
+        verifyBtn.frame = NSRect(x: 135, y: 20, width: 95, height: 32); verifyBtn.keyEquivalent = "\r"
         if #available(macOS 11.0, *) { verifyBtn.bezelColor = .systemBlue; verifyBtn.controlSize = .large }
 
         let cancelBtn = NSButton(title: "Cancel", target: self, action: #selector(cancelClicked))
-        cancelBtn.frame = NSRect(x: 50, y: 20, width: 95, height: 32)
+        cancelBtn.frame = NSRect(x: 30, y: 20, width: 95, height: 32)
         if #available(macOS 11.0, *) { cancelBtn.controlSize = .large }
 
         effect.addSubview(verifyBtn); effect.addSubview(cancelBtn)

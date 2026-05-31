@@ -13,7 +13,7 @@ cp Resources/AppIcon.icns "$RESOURCES_DIR/AppIcon.icns"
 cp Resources/Dialog.icns "$RESOURCES_DIR/Dialog.icns"
 cp Resources/Alert.caf "$RESOURCES_DIR/Alert.caf"
 cp Resources/Boo_White.pdf "$RESOURCES_DIR/Boo_White.pdf"
-cp Resources/Boo_Black.pdf "$RESOURCES_DIR/Boo_Black.pdf"
+cp Resources/Boo_Connected.pdf "$RESOURCES_DIR/Boo_Connected.pdf"
 cp -R Resources/bin "$RESOURCES_DIR/bin"
 cp Resources/vpnc-script.example "$RESOURCES_DIR/vpnc-script.example"
 
