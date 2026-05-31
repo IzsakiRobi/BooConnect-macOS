@@ -11,7 +11,7 @@ usage() {
     cat <<EOF
 Usage: ./release.sh [--publish] [--notes-file PATH]
 
-Builds BooConnect.app, creates a portable zip in /tmp, and prints its SHA256.
+Builds BooConnect.app, creates a portable zip on the Desktop, and prints its SHA256.
 
 Options:
   --publish          Create a GitHub release and upload the zip asset.
@@ -48,7 +48,7 @@ done
 
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")
 TAG="v$VERSION"
-ZIP_PATH="/tmp/BooConnect-macOS-$TAG.zip"
+ZIP_PATH="$HOME/Desktop/BooConnect-macOS-$TAG.zip"
 
 if [ "$PUBLISH" -eq 1 ]; then
     if [ -n "$(git status --porcelain)" ]; then
