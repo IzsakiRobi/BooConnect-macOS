@@ -63,6 +63,18 @@ To build the GUI wrapper:
 
 The build script creates `BooConnect.app` from the Swift source and resources. It does not build OpenConnect itself.
 
+To prepare a release zip:
+
+```sh
+./release.sh
+```
+
+To publish a GitHub release for the version in `Packaging/Info.plist`:
+
+```sh
+./release.sh --publish --notes-file RELEASE_NOTES.md
+```
+
 ## Source Layout
 
 ```text
