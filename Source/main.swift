@@ -11,7 +11,6 @@ let LOG_FILE_PATH = "/tmp/vpn_debug.log"
 let ICON_DEFAULT_PATH = "\(RESOURCES_PATH)/Boo_White.pdf"
 let ICON_CONNECTED_PATH = "\(RESOURCES_PATH)/Boo_Connected.pdf"
 let ICON_APP_PATH = "\(RESOURCES_PATH)/AppIcon.icns"
-let DIALOG_ICON_APP_PATH = "\(RESOURCES_PATH)/Dialog.icns"
 let SOUND_PATH = "\(RESOURCES_PATH)/Alert.caf"
 
 struct VpnConfig: Codable {
@@ -211,7 +210,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         effectView.addSubview(gearBtn)
 
         imgAppIcon = NSImageView(frame: NSRect(x: (width - 120) / 2, y: 160, width: 120, height: 120))
-        imgAppIcon.image = NSImage(contentsOfFile: DIALOG_ICON_APP_PATH)
+        imgAppIcon.image = NSImage(contentsOfFile: ICON_APP_PATH)
         effectView.addSubview(imgAppIcon)
 
         let mainTitle = NSTextField(labelWithString: "BooConnect")

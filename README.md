@@ -10,13 +10,7 @@ The app is distributed as a portable `.app` bundle with OpenConnect and its requ
 
 ## Download
 
-The ready-to-run portable app package is included here:
-
-```sh
-dist/BooConnect-macOS.zip
-```
-
-Unzip it, move `BooConnect.app` wherever you prefer, then launch it.
+Build the portable app locally with `./build.sh`, or download a packaged release from GitHub Releases.
 
 On first run, open Preferences and set:
 
@@ -69,7 +63,7 @@ The build script creates `BooConnect.app` from the Swift source and resources. I
 Source/main.swift             Swift/AppKit menu bar app
 Resources/                    App icons, status icons, alert sound, script example
 Packaging/Info.plist          macOS app bundle metadata
-dist/BooConnect-macOS.zip     Ready portable app bundle
+Screenshots/                  App screenshots
 ```
 
 ## Notes
