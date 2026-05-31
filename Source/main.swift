@@ -8,9 +8,8 @@ let VPNC_SCRIPT = "\(RESOURCES_PATH)/vpnc-script"
 let OPENCONNECT_BIN = "\(RESOURCES_PATH)/bin/openconnect"
 let LOG_FILE_PATH = "/tmp/vpn_debug.log"
 
-let ICON_LOCK_PATH = "\(RESOURCES_PATH)/icon_lock.png"
-let ICON_WAIT_PATH = "\(RESOURCES_PATH)/icon_wait.png"
-let ICON_SHIELD_PATH = "\(RESOURCES_PATH)/icon_shield.png"
+let ICON_DEFAULT_PATH = "\(RESOURCES_PATH)/Boo_White.pdf"
+let ICON_CONNECTED_PATH = "\(RESOURCES_PATH)/Boo_Black.pdf"
 let ICON_APP_PATH = "\(RESOURCES_PATH)/AppIcon.icns"
 let DIALOG_ICON_APP_PATH = "\(RESOURCES_PATH)/Dialog.icns"
 let SOUND_PATH = "\(RESOURCES_PATH)/Alert.caf"
@@ -142,7 +141,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     var isPinMechanismArmed = false
     var hasSentPin = false
     
-    var imgLock: NSImage?; var imgWait: NSImage?; var imgShield: NSImage?
+    var imgDefault: NSImage?; var imgConnected: NSImage?
     
 
     var mainWindow: NSWindow!
@@ -156,13 +155,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
         
-        imgLock = loadTemplateImage(path: ICON_LOCK_PATH)
-        imgWait = loadTemplateImage(path: ICON_WAIT_PATH)
-        imgShield = loadTemplateImage(path: ICON_SHIELD_PATH)
+        imgDefault = loadStatusImage(path: ICON_DEFAULT_PATH)
+        imgConnected = loadStatusImage(path: ICON_CONNECTED_PATH)
         
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button { 
-            button.image = imgLock
+            button.image = imgDefault
             button.action = #selector(toggleMainWindow(_:)) 
             button.target = self
         }
@@ -251,17 +249,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         DispatchQueue.main.async {
             switch state {
             case 0:
-                self.statusItem.button?.image = self.imgLock
+                self.statusItem.button?.image = self.imgDefault
                 self.lblStatus.stringValue = "Ready to connect"
                 self.btnAction.title = "Connect"
                 if #available(macOS 11.0, *) { self.btnAction.bezelColor = .systemBlue }
             case 1:
-                self.statusItem.button?.image = self.imgWait
+                self.statusItem.button?.image = self.imgDefault
                 self.lblStatus.stringValue = "Connecting..."
                 self.btnAction.title = "Cancel"
                 if #available(macOS 11.0, *) { self.btnAction.bezelColor = .systemGray }
             case 2:
-                self.statusItem.button?.image = self.imgShield
+                self.statusItem.button?.image = self.imgConnected
                 self.lblStatus.stringValue = "VPN Active"
                 self.btnAction.title = "Disconnect"
                 if #available(macOS 11.0, *) { self.btnAction.bezelColor = .systemRed }
@@ -413,9 +411,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .list])
     }
-    func loadTemplateImage(path: String) -> NSImage? {
+    func loadStatusImage(path: String) -> NSImage? {
         if let img = NSImage(contentsOfFile: path) {
-            img.isTemplate = true; img.size = NSSize(width: 18, height: 18); return img
+            img.isTemplate = false; img.size = NSSize(width: 18, height: 18); return img
         }
         return nil
     }
