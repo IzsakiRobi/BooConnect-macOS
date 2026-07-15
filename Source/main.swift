@@ -8,8 +8,8 @@ let VPNC_SCRIPT = "\(RESOURCES_PATH)/vpnc-script"
 let OPENCONNECT_BIN = "\(RESOURCES_PATH)/bin/openconnect"
 let LOG_FILE_PATH = "/tmp/vpn_debug.log"
 
-let ICON_DEFAULT_PATH = "\(RESOURCES_PATH)/Boo_White.pdf"
-let ICON_CONNECTED_PATH = "\(RESOURCES_PATH)/Boo_Connected.pdf"
+let STATUS_ICON_ASSETS_PATH = "\(RESOURCES_PATH)/Assets"
+let STATUS_ICON_TEMPLATE_PATH = "\(STATUS_ICON_ASSETS_PATH)/Boo_Template.pdf"
 let ICON_APP_PATH = "\(RESOURCES_PATH)/AppIcon.icns"
 let SOUND_PATH = "\(RESOURCES_PATH)/Alert.caf"
 
@@ -144,7 +144,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     var isPinMechanismArmed = false
     var hasSentPin = false
     
-    var imgDefault: NSImage?; var imgConnected: NSImage?
+    var imgStatus: NSImage?
+    var statusBadge: NSImageView?
     
 
     var mainWindow: NSWindow!
@@ -158,14 +159,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
         
-        imgDefault = loadStatusImage(path: ICON_DEFAULT_PATH)
-        imgConnected = loadStatusImage(path: ICON_CONNECTED_PATH)
+        imgStatus = loadStatusImage(path: STATUS_ICON_TEMPLATE_PATH)
         
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button { 
-            button.image = imgDefault
+            button.image = imgStatus
             button.action = #selector(toggleMainWindow(_:)) 
             button.target = self
+            addStatusBadge(to: button)
         }
         
         setupMainWindow()
@@ -253,17 +254,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         DispatchQueue.main.async {
             switch state {
             case 0:
-                self.statusItem.button?.image = self.imgDefault
+                self.updateStatusIcon(connected: false)
                 self.lblStatus.stringValue = "Ready to connect"
                 self.btnAction.title = "Connect"
                 if #available(macOS 11.0, *) { self.btnAction.bezelColor = .systemBlue }
             case 1:
-                self.statusItem.button?.image = self.imgDefault
+                self.updateStatusIcon(connected: false)
                 self.lblStatus.stringValue = "Connecting..."
                 self.btnAction.title = "Cancel"
                 if #available(macOS 11.0, *) { self.btnAction.bezelColor = .systemGray }
             case 2:
-                self.statusItem.button?.image = self.imgConnected
+                self.updateStatusIcon(connected: true)
                 self.lblStatus.stringValue = "VPN Active"
                 self.btnAction.title = "Disconnect"
                 if #available(macOS 11.0, *) { self.btnAction.bezelColor = .systemRed }
@@ -415,11 +416,44 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .list])
     }
+    @objc func refreshStatusIcon() {
+        updateStatusIcon(connected: isConnected)
+    }
+    func updateStatusIcon(connected: Bool) {
+        statusItem.button?.image = imgStatus
+        statusBadge?.isHidden = !connected
+        statusItem.button?.needsDisplay = true
+    }
+    func addStatusBadge(to button: NSStatusBarButton) {
+        let size: CGFloat = 6
+        let badge = NSImageView(frame: NSRect(x: button.bounds.midX + 2, y: 2, width: size, height: size))
+        badge.image = greenBadgeImage(size: size)
+        badge.imageScaling = .scaleProportionallyUpOrDown
+        badge.isHidden = true
+        button.addSubview(badge)
+        statusBadge = badge
+    }
+    func greenBadgeImage(size: CGFloat) -> NSImage {
+        let image = NSImage(size: NSSize(width: size, height: size))
+        image.lockFocus()
+        NSColor(calibratedRed: 0.0, green: 0.89, blue: 0.02, alpha: 1.0).setFill()
+        NSBezierPath(ovalIn: NSRect(x: 0, y: 0, width: size, height: size)).fill()
+        image.unlockFocus()
+        image.isTemplate = false
+        return image
+    }
     func loadStatusImage(path: String) -> NSImage? {
-        if let img = NSImage(contentsOfFile: path) {
-            img.isTemplate = false; img.size = NSSize(width: 18, height: 18); return img
+        guard let source = NSImage(contentsOfFile: path) else { return nil }
+        let iconSize = NSSize(width: 17, height: 17)
+        let img = NSImage(size: iconSize, flipped: false) { rect in
+            source.draw(in: rect, from: self.statusIconSourceRect(for: path), operation: .sourceOver, fraction: 1.0)
+            return true
         }
-        return nil
+        img.isTemplate = true
+        return img
+    }
+    func statusIconSourceRect(for path: String) -> NSRect {
+        return NSRect(x: 28, y: 18, width: 136, height: 154)
     }
     func loadConfig() { if let data = try? Data(contentsOf: CONFIG_PATH), let loaded = try? JSONDecoder().decode(VpnConfig.self, from: data) { config = loaded } }
     func saveConfig() { if let data = try? JSONEncoder().encode(config) { try? data.write(to: CONFIG_PATH); playAlert() } }
