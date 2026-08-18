@@ -425,12 +425,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         statusItem.button?.needsDisplay = true
     }
     func addStatusBadge(to button: NSStatusBarButton) {
-        let size: CGFloat = 6
-        let badge = NSImageView(frame: NSRect(x: button.bounds.midX + 2, y: 2, width: size, height: size))
+        let size: CGFloat = 7
+        let badge = NSImageView(frame: .zero)
         badge.image = greenBadgeImage(size: size)
         badge.imageScaling = .scaleProportionallyUpOrDown
         badge.isHidden = true
+        badge.translatesAutoresizingMaskIntoConstraints = false
         button.addSubview(badge)
+        NSLayoutConstraint.activate([
+            badge.widthAnchor.constraint(equalToConstant: size),
+            badge.heightAnchor.constraint(equalToConstant: size),
+            badge.centerXAnchor.constraint(equalTo: button.centerXAnchor, constant: 5),
+            badge.topAnchor.constraint(equalTo: button.topAnchor, constant: 2)
+        ])
         statusBadge = badge
     }
     func greenBadgeImage(size: CGFloat) -> NSImage {
@@ -443,17 +450,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         return image
     }
     func loadStatusImage(path: String) -> NSImage? {
-        guard let source = NSImage(contentsOfFile: path) else { return nil }
-        let iconSize = NSSize(width: 17, height: 17)
-        let img = NSImage(size: iconSize, flipped: false) { rect in
-            source.draw(in: rect, from: self.statusIconSourceRect(for: path), operation: .sourceOver, fraction: 1.0)
-            return true
-        }
-        img.isTemplate = true
-        return img
-    }
-    func statusIconSourceRect(for path: String) -> NSRect {
-        return NSRect(x: 28, y: 18, width: 136, height: 154)
+        guard let image = NSImage(contentsOfFile: path) else { return nil }
+        image.size = NSSize(width: 17, height: 18)
+        image.isTemplate = true
+        return image
     }
     func loadConfig() { if let data = try? Data(contentsOf: CONFIG_PATH), let loaded = try? JSONDecoder().decode(VpnConfig.self, from: data) { config = loaded } }
     func saveConfig() { if let data = try? JSONEncoder().encode(config) { try? data.write(to: CONFIG_PATH); playAlert() } }
