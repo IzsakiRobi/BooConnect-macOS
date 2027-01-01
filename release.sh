@@ -6,6 +6,7 @@ APP_DIR="BooConnect.app"
 PLIST="Packaging/Info.plist"
 PUBLISH=0
 NOTES_FILE=""
+export SIGN_IDENTITY="${SIGN_IDENTITY:-Developer ID Application}"
 
 usage() {
     cat <<EOF
@@ -17,6 +18,8 @@ Options:
   --publish          Create a GitHub release and upload the zip asset.
   --notes-file PATH  Use PATH as the GitHub release notes body.
   -h, --help         Show this help.
+
+Signs with the "Developer ID Application" certificate. Set SIGN_IDENTITY to use another one, or "-" for ad hoc.
 EOF
 }
 
@@ -71,6 +74,11 @@ fi
 
 ./build.sh
 codesign --verify --deep --strict --verbose=2 "$APP_DIR"
+
+if [ -e "$APP_DIR/Contents/Resources/vpnc-script" ]; then
+    echo "A custom vpnc-script is inside $APP_DIR, it must not be released." >&2
+    exit 1
+fi
 
 rm -f "$ZIP_PATH"
 ditto -c -k --keepParent "$APP_DIR" "$ZIP_PATH"

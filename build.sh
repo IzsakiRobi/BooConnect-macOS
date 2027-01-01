@@ -8,6 +8,7 @@ RESOURCES_DIR="$CONTENTS_DIR/Resources"
 DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
 ARCH="${ARCH:-$(uname -m)}"
 SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
+SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 TARGET_TRIPLE="${TARGET_TRIPLE:-${ARCH}-apple-macosx${DEPLOYMENT_TARGET}}"
 
 set_macos_minimum_version() {
@@ -27,6 +28,14 @@ set_macos_minimum_version() {
     mv "$tmp_path" "$file_path"
 }
 
+sign_code() {
+    if [ "$SIGN_IDENTITY" = "-" ]; then
+        codesign --force --sign - "$1"
+    else
+        codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$1"
+    fi
+}
+
 sign_macho_file() {
     file_path="$1"
 
@@ -34,13 +43,29 @@ sign_macho_file() {
         return
     fi
 
-    codesign --force --sign - "$file_path" >/dev/null
+    sign_code "$file_path" >/dev/null
+}
+
+compile_icon() {
+    icon_dir="$(mktemp -d)"
+
+    xcrun actool "$PWD/Resources/AppIcon.icon" \
+        --compile "$icon_dir" \
+        --app-icon AppIcon \
+        --platform macosx \
+        --target-device mac \
+        --minimum-deployment-target "$DEPLOYMENT_TARGET" \
+        --output-partial-info-plist "$icon_dir/Icon.plist" \
+        --errors --warnings >/dev/null
+    cp "$icon_dir/Assets.car" "$RESOURCES_DIR/Assets.car"
+    rm -rf "${icon_dir:?}"
 }
 
 rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp Packaging/Info.plist "$CONTENTS_DIR/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion $DEPLOYMENT_TARGET" "$CONTENTS_DIR/Info.plist"
+compile_icon
 cp Resources/AppIcon.icns "$RESOURCES_DIR/AppIcon.icns"
 cp Resources/Alert.caf "$RESOURCES_DIR/Alert.caf"
 cp -R Resources/Assets "$RESOURCES_DIR/Assets"
@@ -64,6 +89,6 @@ chmod +x "$RESOURCES_DIR/bin/openconnect"
 xattr -cr "$APP_DIR"
 /usr/bin/SetFile -a c "$APP_DIR" 2>/dev/null || true
 xattr -d com.apple.FinderInfo "$APP_DIR" 2>/dev/null || true
-codesign --force --deep --sign - "$APP_DIR"
+sign_code "$APP_DIR"
 
 echo "Built $APP_DIR"

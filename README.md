@@ -12,7 +12,7 @@ The app is distributed as a portable `.app` bundle with OpenConnect and its requ
 
 Build the portable app locally with `./build.sh`, or download a packaged release from GitHub Releases.
 
-Because BooConnect is a hobby project and is not signed with a paid Apple Developer ID, macOS Gatekeeper may block the downloaded app. After moving it to `/Applications`, allow it with:
+BooConnect is signed with an Apple Developer ID, but it is not notarized, so macOS Gatekeeper may block the downloaded app. After moving it to `/Applications`, allow it with:
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/BooConnect.app
@@ -80,6 +80,7 @@ To publish a GitHub release for the version in `Packaging/Info.plist`:
 ```text
 Source/main.swift             Swift/AppKit menu bar app
 Resources/                    App icons, status icons, alert sound, script example
+Resources/AppIcon.icon        Layered app icon for Icon Composer, compiling it needs Xcode 26 or newer
 Packaging/Info.plist          macOS app bundle metadata
 Screenshots/                  App screenshots
 ```

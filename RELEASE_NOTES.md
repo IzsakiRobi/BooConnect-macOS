@@ -1,6 +1,6 @@
-# BooConnect 1.3
+# BooConnect 1.4
 
-- Restored the original Boo face in the menu bar icon without distortion.
-- Added automatic black/white template tinting to match light and dark menu bars.
-- Kept the connected-state indicator clearly visible as a separate green badge.
-- Replaced the application icon with the new BooConnect design.
+- New layered app icon for macOS 26 and 27, so the system no longer should put it in a gray box.
+- The icon has now light, dark, clear and tinted look too.
+- Boo sits exactly in the middle of the icon.
+- The app is signed with Apple Developer ID.
