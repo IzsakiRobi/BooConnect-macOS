@@ -12,15 +12,15 @@ usage() {
     cat <<EOF
 Usage: ./release.sh [--publish] [--notes-file PATH]
 
-Builds BooConnect.app, creates a portable zip on the Desktop, and prints its SHA256.
+Builds BooConnect.app, creates a DMG on the Desktop, and prints its SHA256.
 
 Options:
-  --publish          Create a GitHub release and upload the zip asset.
+  --publish          Create a GitHub release and upload the DMG.
   --notes-file PATH  Use PATH as the GitHub release notes body.
   -h, --help         Show this help.
 
 Signs with the "Developer ID Application" certificate. Set SIGN_IDENTITY to use another one, or "-" for ad hoc.
-Set NOTARY_PROFILE to a notarytool keychain profile to notarize and staple the app.
+Set NOTARY_PROFILE to a notarytool keychain profile to notarize and staple the app and the DMG.
 EOF
 }
 
@@ -52,7 +52,7 @@ done
 
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")
 TAG="v$VERSION"
-ZIP_PATH="$HOME/Desktop/BooConnect-macOS-$TAG.zip"
+DMG_PATH="$HOME/Desktop/BooConnect-macOS-$TAG.dmg"
 
 if [ "$PUBLISH" -eq 1 ]; then
     if [ -n "$(git status --porcelain)" ]; then
@@ -81,22 +81,36 @@ if [ -e "$APP_DIR/Contents/Resources/vpnc-script" ]; then
     exit 1
 fi
 
-rm -f "$ZIP_PATH"
-ditto -c -k --keepParent "$APP_DIR" "$ZIP_PATH"
+notarize() {
+    xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$2"
+    xcrun stapler validate "$2"
+}
 
+# ----- App -----
 if [ -n "${NOTARY_PROFILE:-}" ]; then
-    xcrun notarytool submit "$ZIP_PATH" --keychain-profile "$NOTARY_PROFILE" --wait
-    xcrun stapler staple "$APP_DIR"
-    xcrun stapler validate "$APP_DIR"
-    rm -f "$ZIP_PATH"
-    ditto -c -k --keepParent "$APP_DIR" "$ZIP_PATH"
+    WORK_DIR="$(mktemp -d)"
+    trap 'rm -rf "${WORK_DIR:?}"' EXIT
+    ditto -c -k --keepParent "$APP_DIR" "$WORK_DIR/BooConnect.zip"
+    notarize "$WORK_DIR/BooConnect.zip" "$APP_DIR"
 fi
 
-SHA256=$(shasum -a 256 "$ZIP_PATH" | awk '{print $1}')
-SIZE=$(du -h "$ZIP_PATH" | awk '{print $1}')
+# ----- DMG -----
+./dmg.sh "$DMG_PATH"
+
+if [ "$SIGN_IDENTITY" != "-" ]; then
+    codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG_PATH"
+fi
+
+if [ -n "${NOTARY_PROFILE:-}" ]; then
+    notarize "$DMG_PATH" "$DMG_PATH"
+fi
+
+SHA256=$(shasum -a 256 "$DMG_PATH" | awk '{print $1}')
+SIZE=$(du -h "$DMG_PATH" | awk '{print $1}')
 
 echo "Built release asset:"
-echo "  $ZIP_PATH"
+echo "  $DMG_PATH"
 echo "  Size: $SIZE"
 echo "  SHA256: $SHA256"
 
@@ -108,13 +122,13 @@ if [ "$PUBLISH" -eq 0 ]; then
 fi
 
 if [ -n "$NOTES_FILE" ]; then
-    gh release create "$TAG" "$ZIP_PATH" \
+    gh release create "$TAG" "$DMG_PATH" \
         --repo "$REPO" \
         --target main \
         --title "BooConnect $VERSION" \
         --notes-file "$NOTES_FILE"
 else
-    gh release create "$TAG" "$ZIP_PATH" \
+    gh release create "$TAG" "$DMG_PATH" \
         --repo "$REPO" \
         --target main \
         --title "BooConnect $VERSION" \

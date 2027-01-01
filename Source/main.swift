@@ -1,10 +1,12 @@
 import Cocoa
 import Foundation
+import Security
 import UserNotifications
 
-let CONFIG_PATH = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".vpn_config.json")
 let RESOURCES_PATH = Bundle.main.resourcePath ?? FileManager.default.currentDirectoryPath
-let VPNC_SCRIPT = "\(RESOURCES_PATH)/vpnc-script"
+let APP_FOLDER = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/BooConnect", isDirectory: true)
+let CONFIG_PATH = APP_FOLDER.appendingPathComponent("Settings.plist")
+let LEGACY_CONFIG_PATH = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".vpn_config.json")
 let OPENCONNECT_BIN = "\(RESOURCES_PATH)/bin/openconnect"
 let LOG_FILE_PATH = "/tmp/vpn_debug.log"
 
@@ -13,23 +15,135 @@ let STATUS_ICON_TEMPLATE_PATH = "\(STATUS_ICON_ASSETS_PATH)/Boo_Template.pdf"
 let ICON_APP_PATH = "\(RESOURCES_PATH)/AppIcon.icns"
 let SOUND_PATH = "\(RESOURCES_PATH)/Alert.caf"
 
-struct VpnConfig: Codable {
+struct VpnConfig: Codable, Equatable {
     var host: String = ""; var user: String = ""; var pin: String = ""; var sudo: String = ""
+    var script: String?
+
+    enum CodingKeys: String, CodingKey { case host, user, script }
+}
+
+struct LegacySecrets: Decodable {
+    var pin: String?
+    var sudo: String?
+}
+
+// ----- Keychain -----
+enum Keychain {
+    static let service = "hu.izsakirobi.BooConnect"
+
+    static func query(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+    }
+
+    static func check(_ status: OSStatus) throws {
+        if status != errSecSuccess { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+    }
+
+    static func read(_ account: String) throws -> String {
+        var search = query(account)
+        search[kSecReturnData as String] = true
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(search as CFDictionary, &result)
+        if status == errSecItemNotFound { return "" }
+        try check(status)
+        return String(data: result as? Data ?? Data(), encoding: .utf8) ?? ""
+    }
+
+    static func save(_ value: String, account: String) throws {
+        if value.isEmpty {
+            let status = SecItemDelete(query(account) as CFDictionary)
+            if status != errSecItemNotFound { try check(status) }
+        } else {
+            let data = [kSecValueData as String: Data(value.utf8)]
+            var status = SecItemUpdate(query(account) as CFDictionary, data as CFDictionary)
+            if status == errSecItemNotFound {
+                status = SecItemAdd(query(account).merging(data) { $1 } as CFDictionary, nil)
+            }
+            try check(status)
+        }
+        if try read(account) != value { try check(errSecDecode) }
+    }
+}
+
+// ----- Script Store -----
+enum ScriptStore {
+    static let exampleName = "vpnc-script.example"
+
+    static func isSettings(_ name: String) -> Bool {
+        name.caseInsensitiveCompare(CONFIG_PATH.lastPathComponent) == .orderedSame
+    }
+
+    static func url(_ name: String) -> URL { APP_FOLDER.appendingPathComponent(name) }
+
+    static func prepareFolder() {
+        let files = FileManager.default
+        let example = url(exampleName).path
+        try? files.createDirectory(at: APP_FOLDER, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        if !files.fileExists(atPath: example) {
+            try? files.copyItem(atPath: "\(RESOURCES_PATH)/\(exampleName)", toPath: example)
+            try? files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: example)
+        }
+    }
+
+    static func names() -> [String] {
+        let items = try? FileManager.default.contentsOfDirectory(at: APP_FOLDER, includingPropertiesForKeys: [.isRegularFileKey], options: .skipsHiddenFiles)
+        return (items ?? [])
+            .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true }
+            .map { $0.lastPathComponent }
+            .filter { $0 != exampleName && !isSettings($0) }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    static func isInFolder(_ source: URL) -> Bool {
+        source.resolvingSymlinksInPath().deletingLastPathComponent().path == APP_FOLDER.resolvingSymlinksInPath().path
+    }
+
+    static func wouldReplace(_ source: URL) -> Bool {
+        let target = url(source.lastPathComponent).path
+        return !isInFolder(source) && !isSettings(source.lastPathComponent) && FileManager.default.fileExists(atPath: target)
+            && !FileManager.default.contentsEqual(atPath: source.path, andPath: target)
+    }
+
+    static func add(_ source: URL) throws {
+        if isSettings(source.lastPathComponent) { throw CocoaError(.fileWriteInvalidFileName) }
+        prepareFolder()
+        let target = url(source.lastPathComponent)
+        if !isInFolder(source) { try Data(contentsOf: source).write(to: target, options: .atomic) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: target.path)
+    }
+
+    static func problem(_ name: String) -> String? {
+        let files = FileManager.default
+        let path = url(name).path
+        guard let script = try? files.attributesOfItem(atPath: path) else { return "\(name) is not in the script folder." }
+        if script[.type] as? FileAttributeType != .typeRegular { return "\(name) must be a normal file, not a link or a folder." }
+
+        for itemPath in [APP_FOLDER.path, path] {
+            let item = try? files.attributesOfItem(atPath: itemPath)
+            let owner = (item?[.ownerAccountID] as? NSNumber)?.uint32Value
+            let mode = (item?[.posixPermissions] as? NSNumber)?.uint16Value ?? 0o777
+            if owner != getuid() && owner != 0 { return "\(name) and its folder must be owned by you or by root." }
+            if mode & 0o022 != 0 { return "\(name) or its folder is writable by other users." }
+        }
+        return files.isExecutableFile(atPath: path) ? nil : "\(name) is not executable."
+    }
 }
 
 
 class SettingsWindowController: NSWindowController, NSWindowDelegate {
     var config: VpnConfig
     var inputs: [NSTextField] = []
+    let scriptPopup = NSPopUpButton()
+    var selectedScript: URL?
     var onSave: ((VpnConfig) -> Void)?
 
     init(config: VpnConfig) {
         self.config = config
-        let sw = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 350, height: 280), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        let sw = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 350, height: 315), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         sw.titlebarAppearsTransparent = true; sw.titleVisibility = .hidden; sw.center(); sw.isReleasedWhenClosed = false
         sw.animationBehavior = .alertPanel
         
-        let effect = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 350, height: 280))
+        let effect = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 350, height: 315))
         effect.material = .popover; effect.state = .active
         sw.contentView = effect
         super.init(window: sw)
@@ -37,18 +151,27 @@ class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
         let title = NSTextField(labelWithString: "Settings")
         title.font = .boldSystemFont(ofSize: 16); title.alignment = .center
-        title.frame = NSRect(x: 0, y: 240, width: 350, height: 20)
+        title.frame = NSRect(x: 0, y: 275, width: 350, height: 20)
         effect.addSubview(title)
 
         let fields: [(String, Bool, WritableKeyPath<VpnConfig, String>)] = [("Host:", false, \.host), ("User:", false, \.user), ("PIN:", true, \.pin), ("Mac Pass:", true, \.sudo)]
         for (i, item) in fields.enumerated() {
-            let y = 190 - (i * 35)
+            let y = 225 - (i * 35)
             let lbl = NSTextField(labelWithString: item.0); lbl.alignment = .right
             lbl.frame = NSRect(x: 20, y: y, width: 80, height: 20)
             let txt = item.1 ? NSSecureTextField() : NSTextField()
             txt.frame = NSRect(x: 110, y: y, width: 200, height: 22); txt.stringValue = config[keyPath: item.2]
             effect.addSubview(lbl); effect.addSubview(txt); inputs.append(txt)
         }
+
+        let scriptLabel = NSTextField(labelWithString: "Script:"); scriptLabel.alignment = .right
+        scriptLabel.frame = NSRect(x: 20, y: 85, width: 80, height: 20)
+        scriptPopup.frame = scriptPopup.frame(forAlignmentRect: NSRect(x: 110, y: 85, width: 200, height: 22))
+        (scriptPopup.cell as? NSPopUpButtonCell)?.lineBreakMode = .byTruncatingMiddle
+        scriptPopup.target = self; scriptPopup.action = #selector(scriptChanged)
+        effect.addSubview(scriptLabel); effect.addSubview(scriptPopup)
+        selectedScript = config.script.map { ScriptStore.url($0) }
+        reloadScripts()
 
         let saveBtn = NSButton(title: "Save", target: self, action: #selector(saveClicked))
         saveBtn.frame = NSRect(x: 180, y: 20, width: 100, height: 32); saveBtn.keyEquivalent = "\r"
@@ -62,7 +185,63 @@ class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    // ----- Script Selection -----
+    func reloadScripts() {
+        var scripts = ScriptStore.names().map { ScriptStore.url($0) }
+        if let selected = selectedScript {
+            scripts.removeAll { $0.lastPathComponent == selected.lastPathComponent }
+            scripts.insert(selected, at: 0)
+        }
+
+        let menu = NSMenu()
+        menu.addItem(NSMenuItem(title: "Default", action: nil, keyEquivalent: ""))
+        for script in scripts {
+            let item = NSMenuItem(title: script.lastPathComponent, action: nil, keyEquivalent: "")
+            item.representedObject = script
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Choose...", action: nil, keyEquivalent: ""))
+        scriptPopup.menu = menu
+        scriptPopup.selectItem(at: selectedScript == nil ? 0 : 1)
+    }
+
+    @objc func scriptChanged() {
+        if scriptPopup.indexOfSelectedItem == scriptPopup.numberOfItems - 1 {
+            let panel = NSOpenPanel()
+            panel.message = "Choose a script for OpenConnect"
+            panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
+            if panel.runModal() == .OK, let picked = panel.url { selectedScript = picked }
+        } else {
+            selectedScript = scriptPopup.selectedItem?.representedObject as? URL
+        }
+        reloadScripts()
+    }
+
+    func storeScript() -> Bool {
+        guard let source = selectedScript else { config.script = nil; return true }
+        let name = source.lastPathComponent
+
+        if ScriptStore.wouldReplace(source) {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Replace \(name)?"
+            alert.informativeText = "A different script with this name is already in the script folder."
+            alert.addButton(withTitle: "Replace")
+            alert.addButton(withTitle: "Cancel")
+            if alert.runModal() != .alertFirstButtonReturn { return false }
+        }
+
+        do { try ScriptStore.add(source) } catch {
+            NSAlert(error: error).runModal()
+            return false
+        }
+        config.script = name
+        return true
+    }
+
     @objc func saveClicked() {
+        guard storeScript() else { return }
         config.host = inputs[0].stringValue; config.user = inputs[1].stringValue
         config.pin = inputs[2].stringValue; config.sudo = inputs[3].stringValue
         onSave?(config)
@@ -170,6 +349,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         }
         
         setupMainWindow()
+        ScriptStore.prepareFolder()
         loadConfig()
         setUI(state: 0)
         
@@ -245,6 +425,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     @objc func showSettingsMenu(_ sender: NSButton) {
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: "Preferences...", action: #selector(openSettings), keyEquivalent: ","))
+        menu.addItem(NSMenuItem(title: "Open Script Folder", action: #selector(openScriptFolder), keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(NSMenuItem(title: "Quit BooConnect", action: #selector(quitApp), keyEquivalent: "q"))
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
@@ -279,6 +460,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
     @objc func connect() {
         if config.sudo.isEmpty || config.user.isEmpty || config.host.isEmpty { openSettings(); return }
+        if let script = config.script, let problem = ScriptStore.problem(script) { showScriptAlert(problem); return }
         isConnected = false; isWaitingForSMS = false; isPinMechanismArmed = false
         hasSentPin = false
         setUI(state: 1)
@@ -289,13 +471,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         process = Process()
         process?.launchPath = "/usr/bin/sudo"
         var arguments = ["-S", OPENCONNECT_BIN, "--server=\(config.host)", "--user=\(config.user)", "--protocol=anyconnect", "--useragent=AnyConnect"]
-        if FileManager.default.isExecutableFile(atPath: VPNC_SCRIPT) {
-            arguments.append("--script=\(VPNC_SCRIPT)")
+        if let script = config.script {
+            let quotedPath = ScriptStore.url(script).path.replacingOccurrences(of: "'", with: "'\\''")
+            arguments.append("--script='\(quotedPath)'")
         }
         process?.arguments = arguments
         
-        process?.terminationHandler = { _ in
+        process?.terminationHandler = { finished in
             DispatchQueue.main.async {
+                guard self.process === finished else { return }
+                self.process = nil
                 if self.isConnected {
                     self.isConnected = false
                     self.setUI(state: 0)
@@ -317,6 +502,23 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         do { try process?.run() } catch { disconnect() }
     }
     
+    // ----- Script Folder -----
+    func showScriptAlert(_ problem: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "The custom script can not be used"
+        alert.informativeText = problem
+        alert.addButton(withTitle: "Open Script Folder")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn { openScriptFolder() }
+    }
+
+    @objc func openScriptFolder() {
+        ScriptStore.prepareFolder()
+        NSWorkspace.shared.open(APP_FOLDER)
+    }
+
     func handleOutput(_ text: String) {
         let lower = text.lowercased()
         log("RAW: \(text.trimmingCharacters(in: .whitespacesAndNewlines))")
@@ -359,9 +561,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         if !isConnected && process == nil { return }
         isConnected = false
         process?.terminate()
-        let killTask = Process(); killTask.launchPath = "/bin/sh"
-        killTask.arguments = ["-c", "echo \(config.sudo) | sudo -S pkill openconnect"]
-        killTask.launch(); process = nil; isWaitingForSMS = false; isPinMechanismArmed = false
+        let killTask = Process(); killTask.launchPath = "/usr/bin/sudo"
+        killTask.arguments = ["-S", "/usr/bin/pkill", "openconnect"]
+        let killInput = Pipe(); killTask.standardInput = killInput
+        killInput.fileHandleForWriting.write(Data((config.sudo + "\n").utf8))
+        try? killTask.run(); killInput.fileHandleForWriting.closeFile()
+        process = nil; isWaitingForSMS = false; isPinMechanismArmed = false
         hasSentPin = false
         DispatchQueue.main.async {
             self.setUI(state: 0)
@@ -455,8 +660,62 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         image.isTemplate = true
         return image
     }
-    func loadConfig() { if let data = try? Data(contentsOf: CONFIG_PATH), let loaded = try? JSONDecoder().decode(VpnConfig.self, from: data) { config = loaded } }
-    func saveConfig() { if let data = try? JSONEncoder().encode(config) { try? data.write(to: CONFIG_PATH); playAlert() } }
+
+    // ----- Config -----
+    func loadConfig() {
+        do {
+            if FileManager.default.fileExists(atPath: CONFIG_PATH.path) {
+                config = try readConfig()
+                config.pin = try Keychain.read("pin")
+                config.sudo = try Keychain.read("sudo")
+            } else if FileManager.default.fileExists(atPath: LEGACY_CONFIG_PATH.path) {
+                try importLegacyConfig()
+            }
+        } catch { showConfigAlert(error) }
+    }
+
+    func importLegacyConfig() throws {
+        let data = try Data(contentsOf: LEGACY_CONFIG_PATH)
+        let legacy = try JSONDecoder().decode(LegacySecrets.self, from: data)
+        config = try JSONDecoder().decode(VpnConfig.self, from: data)
+        config.pin = try legacy.pin ?? Keychain.read("pin")
+        config.sudo = try legacy.sudo ?? Keychain.read("sudo")
+        try storeConfig()
+        try FileManager.default.removeItem(at: LEGACY_CONFIG_PATH)
+    }
+
+    func readConfig() throws -> VpnConfig {
+        try PropertyListDecoder().decode(VpnConfig.self, from: Data(contentsOf: CONFIG_PATH))
+    }
+
+    func storeConfig() throws {
+        try Keychain.save(config.pin, account: "pin")
+        try Keychain.save(config.sudo, account: "sudo")
+
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .xml
+        ScriptStore.prepareFolder()
+        try encoder.encode(config).write(to: CONFIG_PATH, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: CONFIG_PATH.path)
+
+        var stored = try readConfig()
+        stored.pin = config.pin; stored.sudo = config.sudo
+        if stored != config { throw CocoaError(.fileReadCorruptFile) }
+    }
+
+    func saveConfig() {
+        do { try storeConfig(); playAlert() } catch { showConfigAlert(error) }
+    }
+
+    func showConfigAlert(_ error: Error) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "The settings or passwords can not be loaded or saved"
+        alert.informativeText = error.localizedDescription
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
+
     func playAlert() { if FileManager.default.fileExists(atPath: SOUND_PATH) { Process.launchedProcess(launchPath: "/usr/bin/afplay", arguments: [SOUND_PATH]) } }
     func sendNotification(title: String, text: String) {
         let content = UNMutableNotificationContent()
