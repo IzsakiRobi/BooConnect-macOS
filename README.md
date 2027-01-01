@@ -12,11 +12,7 @@ The app is distributed as a portable `.app` bundle with OpenConnect and its requ
 
 Build the portable app locally with `./build.sh`, or download a packaged release from GitHub Releases.
 
-BooConnect is signed with an Apple Developer ID, but it is not notarized, so macOS Gatekeeper may block the downloaded app. After moving it to `/Applications`, allow it with:
-
-```sh
-xattr -dr com.apple.quarantine /Applications/BooConnect.app
-```
+BooConnect is signed with an Apple Developer ID and notarized by Apple. Just move it to `/Applications` and open it.
 
 On first run, open Preferences and set:
 
@@ -45,7 +41,13 @@ to:
 BooConnect.app/Contents/Resources/vpnc-script
 ```
 
-Then edit it for your own network. The included example is intentionally generic and contains no company-specific hosts, routes, domains, or DNS data.
+Open the app once before you add the script, because the script changes the signed bundle. If macOS blocks it after this, allow it with:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/BooConnect.app
+```
+
+Then edit the script for your own network. The included example is intentionally generic and contains no company-specific hosts, routes, domains, or DNS data.
 
 ## Build
 

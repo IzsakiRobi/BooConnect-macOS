@@ -20,6 +20,7 @@ Options:
   -h, --help         Show this help.
 
 Signs with the "Developer ID Application" certificate. Set SIGN_IDENTITY to use another one, or "-" for ad hoc.
+Set NOTARY_PROFILE to a notarytool keychain profile to notarize and staple the app.
 EOF
 }
 
@@ -82,6 +83,14 @@ fi
 
 rm -f "$ZIP_PATH"
 ditto -c -k --keepParent "$APP_DIR" "$ZIP_PATH"
+
+if [ -n "${NOTARY_PROFILE:-}" ]; then
+    xcrun notarytool submit "$ZIP_PATH" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$APP_DIR"
+    xcrun stapler validate "$APP_DIR"
+    rm -f "$ZIP_PATH"
+    ditto -c -k --keepParent "$APP_DIR" "$ZIP_PATH"
+fi
 
 SHA256=$(shasum -a 256 "$ZIP_PATH" | awk '{print $1}')
 SIZE=$(du -h "$ZIP_PATH" | awk '{print $1}')
